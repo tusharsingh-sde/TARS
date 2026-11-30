@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     seed_data_dir: Path | None = None
     outlet_match_threshold: float = 0.85
     sku_match_threshold: float = 0.80
+    allowed_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
 
 @lru_cache

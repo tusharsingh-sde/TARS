@@ -30,7 +30,6 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
-from starlette.websockets import WebSocketDisconnected
 
 from app.agent import OrderOrchestrator
 from app.approvals import resolve_approval_request
@@ -112,10 +111,16 @@ async def _lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="TARS", version="0.1.0", lifespan=_lifespan)
 
+_allowed_origins = [
+    origin.strip()
+    for origin in get_settings().allowed_origins.split(",")
+    if origin.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
-    allow_methods=["GET", "POST", "PUT", "DELETE"],
+    allow_origins=_allowed_origins,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )
 
@@ -500,15 +505,19 @@ async def ws_voice(websocket: WebSocket, session_id: str) -> None:
     settings = get_settings()
 
     with Session(_engine) as db:
-        orch = OrderOrchestrator(
-            db,
-            session_id=session_id,
-            rep_id=f"ws-rep-{session_id[:8]}",
-            as_of=date.today(),
-            trace_hub=_trace_hub,
-            auto_commit=True,
-        )
-        _sessions[session_id] = orch
+        orch = _sessions.get(session_id)
+        if orch is None:
+            orch = OrderOrchestrator(
+                db,
+                session_id=session_id,
+                rep_id=f"ws-rep-{session_id[:8]}",
+                as_of=date.today(),
+                trace_hub=_trace_hub,
+                auto_commit=True,
+            )
+            _sessions[session_id] = orch
+        else:
+            orch._db = db
 
         from app.agent import get_gemini_tools
 
@@ -545,7 +554,7 @@ async def ws_voice(websocket: WebSocket, session_id: str) -> None:
                             elif msg_type == "barge_in":
                                 # Client signals barge-in; Gemini VAD handles it
                                 pass
-                except (WebSocketDisconnect, WebSocketDisconnected):
+                except WebSocketDisconnect:
                     pass
                 finally:
                     recv_task.cancel()
