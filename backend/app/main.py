@@ -30,6 +30,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import create_engine, func, select
+from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
 from app.agent import OrderOrchestrator
@@ -67,11 +68,31 @@ logger = logging.getLogger(__name__)
 # Global singletons shared across requests
 # ---------------------------------------------------------------------------
 
-_engine = create_engine(
-    get_settings().database_url,
-    connect_args={"check_same_thread": False},
-    future=True,
-)
+def _build_engine() -> Engine:
+    raw_url = get_settings().database_url.strip()
+    if raw_url.startswith("postgres://"):
+        raw_url = raw_url.replace("postgres://", "postgresql+psycopg://", 1)
+    elif raw_url.startswith("postgresql://"):
+        raw_url = raw_url.replace("postgresql://", "postgresql+psycopg://", 1)
+
+    if raw_url.startswith("sqlite"):
+        return create_engine(
+            raw_url,
+            connect_args={"check_same_thread": False},
+            future=True,
+        )
+
+    return create_engine(
+        raw_url,
+        pool_pre_ping=True,
+        pool_recycle=300,
+        pool_size=5,
+        max_overflow=10,
+        future=True,
+    )
+
+
+_engine = _build_engine()
 
 # In-memory session store: session_id -> OrderOrchestrator
 _sessions: dict[str, OrderOrchestrator] = {}
@@ -167,7 +188,8 @@ async def reset_demo() -> ResetResponse:
     _trace_hub._entries.clear()  # internal reset only
     _trace_hub._next_event_id = 1
 
-    # Drop and recreate all tables
+    # Drop and recreate all tables (dispose pool connections first to prevent locks on PostgreSQL / Neon)
+    _engine.dispose()
     Base.metadata.drop_all(_engine)
     Base.metadata.create_all(_engine)
     with Session(_engine) as session:

@@ -175,7 +175,7 @@ export function useTarsSession() {
   const [activeOutlet, setActiveOutlet] = useState<OutletDTO | null>(null);
   const [activeOrder, setActiveOrder] = useState<OrderDTO | null>(null);
   const [invoice, setInvoice] = useState<InvoiceDTO | null>(null);
-  const [orderedBy, setOrderedBy] = useState("");
+  const [orderedBy, setOrderedByState] = useState("");
   const [breachReason, setBreachReason] = useState<string | null>(null);
   const [readBackSummary, setReadBackSummary] = useState<string | null>(null);
 
@@ -286,6 +286,59 @@ export function useTarsSession() {
     }
   }, [backendOnline]);
 
+  const refreshHistory = useCallback(async () => {
+    if (!backendOnline) return;
+    try {
+      const res = await fetch(`${API_BASE}/api/orders`);
+      if (res.ok) {
+        const orders = (await res.json()) as OrderDTO[];
+        const skuMap = new Map(skus.map((s) => [s.sku_id, s]));
+        const outletMap = new Map(outlets.map((o) => [o.outlet_id, o]));
+        const mappedRecords: OrderHistoryRecord[] = orders.map((order) => {
+          const outlet = outletMap.get(order.outlet_id);
+          return {
+            order_id: order.order_id,
+            outlet_id: order.outlet_id,
+            outlet_name: outlet?.name ?? order.outlet_id,
+            ordered_by: order.ordered_by ?? undefined,
+            status: order.status,
+            total_paise: order.total_paise,
+            timestamp: order.updated_at || order.created_at,
+            lines: order.lines.map((l) => {
+              const s = skuMap.get(l.sku_id);
+              return {
+                sku_id: l.sku_id,
+                label: s ? `${s.brand} ${s.product} ${s.pack_size}` : l.sku_id,
+                quantity: l.quantity,
+                unit: s?.unit ?? "unit",
+                discount_bps: l.discount_bps,
+                line_total_paise: l.line_total_paise,
+              };
+            }),
+          };
+        });
+        setHistory(mappedRecords);
+        saveHistory(mappedRecords);
+      }
+    } catch {
+      // ignore transient network errors
+    }
+  }, [backendOnline, outlets, skus]);
+
+  const setOrderedBy = useCallback(
+    (val: string) => {
+      setOrderedByState(val);
+      if (backendOnline && activeOrder?.order_id) {
+        fetch(`${API_BASE}/api/orders/${activeOrder.order_id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ordered_by: val.trim() || null }),
+        }).catch(() => {});
+      }
+    },
+    [activeOrder?.order_id, backendOnline],
+  );
+
   // Bootstrap backend connection, catalog, session, and SSE trace stream
   useEffect(() => {
     let cancelled = false;
@@ -299,7 +352,7 @@ export function useTarsSession() {
 
         setBackendOnline(true);
 
-        const [outletsRes, skusRes, sessRes, approvalsRes] = await Promise.all([
+        const [outletsRes, skusRes, sessRes, approvalsRes, ordersRes] = await Promise.all([
           fetch(`${API_BASE}/api/outlets`),
           fetch(`${API_BASE}/api/skus`),
           fetch(`${API_BASE}/api/sessions`, {
@@ -308,13 +361,58 @@ export function useTarsSession() {
             body: JSON.stringify({ rep_id: "REP-RAVI-01", route_code: "R1" }),
           }),
           fetch(`${API_BASE}/api/approvals`),
+          fetch(`${API_BASE}/api/orders`),
         ]);
 
         if (cancelled) return;
 
-        if (outletsRes.ok) setOutlets((await outletsRes.json()) as OutletDTO[]);
-        if (skusRes.ok) setSkus((await skusRes.json()) as SkuDTO[]);
+        let loadedOutlets: OutletDTO[] = [];
+        let loadedSkus: SkuDTO[] = [];
+
+        if (outletsRes.ok) {
+          loadedOutlets = (await outletsRes.json()) as OutletDTO[];
+          setOutlets(loadedOutlets);
+        }
+        if (skusRes.ok) {
+          loadedSkus = (await skusRes.json()) as SkuDTO[];
+          setSkus(loadedSkus);
+        }
         if (approvalsRes.ok) setApprovals((await approvalsRes.json()) as ApprovalWithSummary[]);
+
+        if (ordersRes && ordersRes.ok) {
+          const ordData = (await ordersRes.json()) as OrderDTO[];
+          if (ordData.length > 0) {
+            const skuMap = new Map((loadedSkus.length ? loadedSkus : skus).map((s) => [s.sku_id, s]));
+            const outletMap = new Map(
+              (loadedOutlets.length ? loadedOutlets : outlets).map((o) => [o.outlet_id, o]),
+            );
+            const mappedRecords: OrderHistoryRecord[] = ordData.map((order) => {
+              const outlet = outletMap.get(order.outlet_id);
+              return {
+                order_id: order.order_id,
+                outlet_id: order.outlet_id,
+                outlet_name: outlet?.name ?? order.outlet_id,
+                ordered_by: order.ordered_by ?? undefined,
+                status: order.status,
+                total_paise: order.total_paise,
+                timestamp: order.updated_at || order.created_at,
+                lines: order.lines.map((l) => {
+                  const s = skuMap.get(l.sku_id);
+                  return {
+                    sku_id: l.sku_id,
+                    label: s ? `${s.brand} ${s.product} ${s.pack_size}` : l.sku_id,
+                    quantity: l.quantity,
+                    unit: s?.unit ?? "unit",
+                    discount_bps: l.discount_bps,
+                    line_total_paise: l.line_total_paise,
+                  };
+                }),
+              };
+            });
+            setHistory(mappedRecords);
+            saveHistory(mappedRecords);
+          }
+        }
 
         if (sessRes.ok) {
           const sess = (await sessRes.json()) as { session_id: string };
@@ -1083,6 +1181,8 @@ export function useTarsSession() {
           setInvoice(inv);
           setReadBackSummary(null);
           upsertHistoryRecord(committed, activeOutlet, inv, orderedBy);
+          void refreshHistory();
+          void refreshApprovals();
           playSpokenReadBack(`Order book ho gaya. Invoice ${inv?.invoice_id ?? ""} generate ho gaya hai.`);
         } else if (res.status === "BLOCKED") {
           setBreachReason(String(res.message || res.reason));
@@ -1119,6 +1219,8 @@ export function useTarsSession() {
     orderedBy,
     playSpokenReadBack,
     pushSandboxTrace,
+    refreshApprovals,
+    refreshHistory,
     upsertHistoryRecord,
   ]);
 
@@ -1127,7 +1229,7 @@ export function useTarsSession() {
     setInvoice(null);
     setBreachReason(null);
     setReadBackSummary(null);
-    setOrderedBy("");
+    setOrderedByState("");
     setAgenticSteps([]);
     setLiveTranscript("");
   }, []);
@@ -1137,6 +1239,8 @@ export function useTarsSession() {
     setActiveOutlet(null);
     setTraces([]);
     setApprovals([]);
+    setHistory([]);
+    saveHistory([]);
     if (backendOnline) {
       try {
         await fetch(`${API_BASE}/api/admin/reset-demo`, { method: "POST" });
@@ -1204,5 +1308,6 @@ export function useTarsSession() {
     startFreshOrder,
     resetDemoDb,
     refreshApprovals,
+    refreshHistory,
   };
 }

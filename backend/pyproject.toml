@@ -16,6 +16,7 @@ dependencies = [
     "rapidfuzz",
     "google-genai",
     "python-dotenv",
+    "psycopg[binary]>=3.2.0",
 ]
 
 [project.optional-dependencies]

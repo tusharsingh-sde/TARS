@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
-import { ChevronDown, ChevronUp, Clock, FileText, Store, UserCheck } from "lucide-react";
+import { ChevronDown, ChevronUp, Clock, FileText, RotateCw, Store, UserCheck } from "lucide-react";
 import { formatRupees, type OrderHistoryRecord } from "../types/tars";
 
 interface HistoryViewProps {
   history: OrderHistoryRecord[];
+  onRefresh?: () => void;
 }
 
 type FilterMode = "all" | "committed" | "pending" | "today";
@@ -19,7 +20,7 @@ function formatDateTime(iso: string): { dateLabel: string; timeLabel: string } {
   };
 }
 
-export function HistoryView({ history }: HistoryViewProps) {
+export function HistoryView({ history, onRefresh }: HistoryViewProps) {
   const [filter, setFilter] = useState<FilterMode>("all");
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
@@ -40,6 +41,16 @@ export function HistoryView({ history }: HistoryViewProps) {
             {history.length} recorded {history.length === 1 ? "order" : "orders"}
           </p>
         </div>
+        {onRefresh && (
+          <button
+            type="button"
+            onClick={onRefresh}
+            className="flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition"
+          >
+            <RotateCw className="h-3 w-3" />
+            <span>Sync</span>
+          </button>
+        )}
       </div>
 
       {/* Filter Pills */}

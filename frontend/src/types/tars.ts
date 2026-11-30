@@ -57,6 +57,7 @@ export interface OrderDTO {
   order_id: string;
   outlet_id: string;
   rep_id: string;
+  ordered_by?: string | null;
   status: OrderStatus;
   total_paise: number;
   lines: OrderLineDTO[];

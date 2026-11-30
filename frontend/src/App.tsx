@@ -241,7 +241,12 @@ export default function App() {
             </div>
           )}
 
-          {activeTab === "history" && <HistoryView history={tars.history} />}
+          {activeTab === "history" && (
+            <HistoryView
+              history={tars.history}
+              onRefresh={() => void tars.refreshHistory()}
+            />
+          )}
 
           {activeTab === "approvals" && (
             <ApprovalsView
