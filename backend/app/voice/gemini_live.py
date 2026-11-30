@@ -228,6 +228,13 @@ class GeminiLiveBridge:
             audio=types.Blob(data=validated, mime_type=INPUT_MIME_TYPE)
         )
 
+    async def signal_audio_end(self) -> None:
+        """Signal end of user speech / mic release to Gemini Live session."""
+        session = self._require_session()
+        if hasattr(session, "send_client_content"):
+            with contextlib.suppress(Exception):
+                await session.send_client_content(turn_complete=True)
+
     async def send_text_turn(self, text: str) -> None:
         """Start a fresh turn timer and send a realtime text prompt."""
         if not text.strip():

@@ -48,9 +48,9 @@ if (-not $secretExists) {
 }
 
 # 2. Build & Push Backend Container via Cloud Build
-Write-Host "`n[2/5] Building backend container image via Cloud Build..." -ForegroundColor Yellow
+Write-Host "`n[2/5] Building backend container image via Cloud Build from repo root..." -ForegroundColor Yellow
 $BackendImage = "gcr.io/$ProjectId/tars-backend:latest"
-gcloud builds submit --project=$ProjectId --tag $BackendImage ./backend
+gcloud builds submit --project=$ProjectId --tag $BackendImage --file=backend/Dockerfile .
 
 # 3. Deploy Backend to Cloud Run
 Write-Host "`n[3/5] Deploying tars-backend to Cloud Run..." -ForegroundColor Yellow
@@ -64,7 +64,7 @@ gcloud run deploy tars-backend `
     --session-affinity `
     --cpu=2 `
     --memory=2Gi `
-    --set-env-vars="TARS_GEMINI_MODEL=gemini-3.8-live,TARS_DATABASE_URL=sqlite:///./tars.db,TARS_OUTLET_MATCH_THRESHOLD=0.85,TARS_SKU_MATCH_THRESHOLD=0.80,PORT=8000" `
+    --set-env-vars="TARS_GEMINI_MODEL=gemini-3.8-live,TARS_DATABASE_URL=sqlite:///./tars.db,TARS_OUTLET_MATCH_THRESHOLD=0.85,TARS_SKU_MATCH_THRESHOLD=0.80,TARS_ALLOWED_ORIGINS=*,PORT=8000" `
     --set-secrets="TARS_GEMINI_API_KEY=tars-gemini-api-key:latest"
 
 $BackendUrl = (gcloud run services describe tars-backend --project=$ProjectId --region=$Region --format='value(status.url)' 2>$null).Trim()
@@ -73,8 +73,8 @@ Write-Host "Backend URL: $BackendUrl" -ForegroundColor Green
 # 4. Build & Push Frontend Container with Backend URL
 Write-Host "`n[4/5] Building frontend container image with VITE_API_URL=$BackendUrl..." -ForegroundColor Yellow
 $FrontendImage = "gcr.io/$ProjectId/tars-frontend:latest"
-# Pass VITE_API_URL as build-arg to Cloud Build
-gcloud builds submit --project=$ProjectId --tag $FrontendImage --substitutions=_API_URL=$BackendUrl ./frontend
+# Pass VITE_API_URL as build-arg to Cloud Build via deploy/cloudbuild-frontend.yaml
+gcloud builds submit ./frontend --project=$ProjectId --config=../deploy/cloudbuild-frontend.yaml --substitutions=_API_URL=$BackendUrl,_IMAGE=$FrontendImage
 
 # 5. Deploy Frontend to Cloud Run
 Write-Host "`n[5/5] Deploying tars-frontend to Cloud Run..." -ForegroundColor Yellow

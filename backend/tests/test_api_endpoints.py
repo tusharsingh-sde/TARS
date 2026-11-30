@@ -308,3 +308,39 @@ def test_trace_endpoint_returns_entries_with_latency(client: TestClient) -> None
 def test_order_detail_nonexistent_returns_404(client: TestClient) -> None:
     resp = client.get("/api/orders/ORD-DOESNOTEXIST")
     assert resp.status_code == 404
+
+
+def test_list_orders_and_patch_ordered_by(client: TestClient) -> None:
+    sess_resp = client.post("/api/sessions", json={"rep_id": "REP-ORDER-LIST"})
+    sid = sess_resp.json()["session_id"]
+    res = _tool(client, sid, "resolve_outlet", {"query": "sharma kirana"})
+    assert res["status"] == "MATCHED"
+    order_id = res["order_id"]
+
+    # List orders contains new draft order
+    list_resp = client.get("/api/orders")
+    assert list_resp.status_code == 200
+    orders = list_resp.json()
+    assert any(o["order_id"] == order_id for o in orders)
+
+    # Patch ordered_by
+    patch_resp = client.patch(
+        f"/api/orders/{order_id}",
+        json={"ordered_by": "Ramesh (Evening Shift)"},
+    )
+    assert patch_resp.status_code == 200
+    assert patch_resp.json()["ordered_by"] == "Ramesh (Evening Shift)"
+
+    # Verify detail returns updated ordered_by
+    detail_resp = client.get(f"/api/orders/{order_id}")
+    assert detail_resp.status_code == 200
+    assert detail_resp.json()["order"]["ordered_by"] == "Ramesh (Evening Shift)"
+
+
+def test_reset_demo_returns_outlet_count(client: TestClient) -> None:
+    resp = client.post("/api/admin/reset-demo")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["seeded_outlets"] == 30
+    assert "successfully with 30 outlets" in data["message"]
+

@@ -15,12 +15,12 @@
   > **Ravi:** *"Tiwari ji ke yahan order likho... 5 carton Surya Glucose 100g aur 2 bori Aashirvaad 5kg bhej do."*
 - **Agent Behavior:**
   - TARS resolves outlet `OUT-006` (Tiwari Provision Store) via RapidFuzz.
-  - TARS parses line items: `SKU-001` (Surya Crisp Glucose Biscuit 100g, 5 cartons) and `SKU-041` (Aashirvaad Shuddh Chakki Atta 5kg, 2 bags).
-  - TARS evaluates active scheme `SCH-001` (min 5 cartons Glucose → 300 bps / 3.0% trade discount applied automatically).
+  - TARS parses line items: `SKU-001` (Surya Crisp Glucose Biscuit 100g, 5 cartons) and `SKU-030` (Shuddh Khet Chakki Fresh Atta 5kg, 2 bags).
+  - TARS evaluates active scheme `SCH-001` (min 5 cartons Glucose → 500 bps / 5.0% trade discount applied automatically).
   - Draft order is created in status `DRAFT`.
   - Action Trace panel displays each tool call (`resolve_outlet`, `add_or_update_line`) with execution latencies (~10-25ms) and status `OK`.
 - **Audio Output:**
-  > **TARS:** *"Tiwari Provision Store ka order draft ban gaya. 5 carton Surya Glucose 100g par 3% scheme discount lag gaya hai, aur 2 bori Aashirvaad 5kg add ho gaya. Total hai ₹3,682."*
+  > **TARS:** *"Tiwari Provision Store ka order draft ban gaya. 5 carton Surya Glucose 100g par 5% scheme discount lag gaya hai, aur 2 bori chakki atta 5kg add ho gaya. Total hai ₹3,456."*
 
 ---
 

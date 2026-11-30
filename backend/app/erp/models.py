@@ -124,6 +124,7 @@ class Order(Base):
         index=True,
     )
     rep_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    ordered_by: Mapped[str | None] = mapped_column(String(200), nullable=True, default=None)
     status: Mapped[OrderStatus] = mapped_column(
         SQLEnum(OrderStatus, native_enum=False, create_constraint=True),
         nullable=False,

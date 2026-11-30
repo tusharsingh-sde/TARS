@@ -44,6 +44,8 @@ spec:
               value: "0.85"
             - name: TARS_SKU_MATCH_THRESHOLD
               value: "0.80"
+            - name: TARS_ALLOWED_ORIGINS
+              value: "*"
             - name: PORT
               value: "8000"
             # Read Gemini API key securely from Google Cloud Secret Manager

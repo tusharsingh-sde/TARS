@@ -75,6 +75,7 @@ def _order_to_dto(order: Order) -> OrderDTO:
         order_id=order.order_id,
         outlet_id=order.outlet_id,
         rep_id=order.rep_id,
+        ordered_by=getattr(order, "ordered_by", None),
         status=order.status,
         total_paise=order.total_paise,
         lines=[OrderLineDTO.model_validate(line) for line in order.lines],
@@ -494,3 +495,29 @@ def get_invoice_for_order(session: Session, order_id: str) -> InvoiceDTO | None:
     """Return the invoice for a committed order, or None if not yet created."""
     invoice = session.scalar(select(Invoice).where(Invoice.order_id == order_id))
     return InvoiceDTO.model_validate(invoice) if invoice is not None else None
+
+
+def list_orders(session: Session, limit: int = 50) -> list[OrderDTO]:
+    """Return recent orders with eager-loaded lines, ordered newest first."""
+    stmt = (
+        select(Order)
+        .options(selectinload(Order.lines))
+        .order_by(Order.created_at.desc())
+        .limit(limit)
+    )
+    return [_order_to_dto(order) for order in session.scalars(stmt).all()]
+
+
+def update_order_ordered_by(
+    session: Session,
+    order_id: str,
+    ordered_by: str | None,
+) -> OrderDTO:
+    """Update the ordered_by shift/contact field for an order."""
+    order = _require_order(session, order_id)
+    order.ordered_by = ordered_by.strip() if ordered_by and ordered_by.strip() else None
+    order.updated_at = utc_now()
+    _flush(session)
+    session.refresh(order)
+    return _order_to_dto(order)
+

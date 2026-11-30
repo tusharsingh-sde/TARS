@@ -14,7 +14,10 @@ from __future__ import annotations
 
 import sys
 import time
+from pathlib import Path
 from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -92,7 +95,7 @@ def run_single_rehearsal(client: TestClient, run_number: int) -> dict[str, Any]:
     order1_id: str = out1_res["order_id"]
     print(f"  ✓ Resolved outlet: {out1_res['outlet']['name']} ({out1_res['outlet']['locality']})")
 
-    # Step 1.2: Add Surya Glucose 100g (5 cartons, qualifies for SCH-001 3% discount)
+    # Step 1.2: Add Surya Glucose 100g (5 cartons, qualifies for SCH-001 5% discount)
     line1_res = _tool(
         client,
         sid,
@@ -101,8 +104,8 @@ def run_single_rehearsal(client: TestClient, run_number: int) -> dict[str, Any]:
     )
     assert line1_res["status"] == "OK"
     assert line1_res["sku"]["sku_id"] == "SKU-001"
-    assert line1_res["order"]["total_paise"] == 304000  # 5 * 60800 paise (after 300 bps discount)
-    print("  ✓ Added Line 1: 5 cartons Surya Glucose 100g (Applied SCH-001: 3% trade scheme)")
+    assert line1_res["order"]["total_paise"] == 304000  # 5 * 60800 paise (after 500 bps discount)
+    print("  ✓ Added Line 1: 5 cartons Surya Glucose 100g (Applied SCH-001: 5% trade scheme)")
 
     # Step 1.3: Add Chakki Fresh Atta 5kg (2 bags, SKU-030)
     line2_res = _tool(

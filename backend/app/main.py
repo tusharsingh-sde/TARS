@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import json
 import logging
 import uuid
@@ -28,7 +29,7 @@ from fastapi import (
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session
 
 from app.agent import OrderOrchestrator
@@ -111,16 +112,20 @@ async def _lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="TARS", version="0.1.0", lifespan=_lifespan)
 
+_origins_setting = get_settings().allowed_origins
 _allowed_origins = [
     origin.strip()
-    for origin in get_settings().allowed_origins.split(",")
+    for origin in _origins_setting.split(",")
     if origin.strip()
 ]
+if "*" in _allowed_origins:
+    _allowed_origins = ["*"]
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_allowed_origins,
-    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_credentials=_allowed_origins != ["*"],
+    allow_methods=["*"],
     allow_headers=["*"],
 )
 
@@ -168,12 +173,12 @@ async def reset_demo() -> ResetResponse:
     with Session(_engine) as session:
         seed_database(session)
         session.commit()
-        outlet_count = session.scalar(select(Outlet).limit(1))
+        outlet_count = session.scalar(select(func.count(Outlet.outlet_id))) or 0
 
-    logger.info("Demo DB reset and re-seeded")
+    logger.info("Demo DB reset and re-seeded with %d outlets", outlet_count)
     return ResetResponse(
-        seeded_outlets=30 if outlet_count is not None else 0,
-        message="Demo DB reset and re-seeded successfully.",
+        seeded_outlets=outlet_count,
+        message=f"Demo DB reset and re-seeded successfully with {outlet_count} outlets.",
     )
 
 
@@ -198,7 +203,7 @@ def list_schemes(db: DbDep) -> list[SchemeDTO]:
 
 
 # ---------------------------------------------------------------------------
-# Order detail
+# Order endpoints
 # ---------------------------------------------------------------------------
 
 
@@ -207,6 +212,19 @@ class OrderDetailResponse(BaseModel):
     outlet: OutletDTO
     invoice: InvoiceDTO | None = None
     active_approval: ApprovalDTO | None = None
+
+
+class UpdateOrderRequest(BaseModel):
+    ordered_by: str | None = None
+
+
+@app.get("/api/orders", response_model=list[OrderDTO])
+def list_orders(
+    db: DbDep,
+    limit: int = Query(default=50, ge=1, le=200),
+) -> list[OrderDTO]:
+    """List recent orders with lines, newest first."""
+    return repo.list_orders(db, limit=limit)
 
 
 @app.get("/api/orders/{order_id}", response_model=OrderDetailResponse)
@@ -234,6 +252,24 @@ def get_order_detail(order_id: str, db: DbDep) -> OrderDetailResponse:
         invoice=invoice,
         active_approval=active_approval,
     )
+
+
+@app.patch("/api/orders/{order_id}", response_model=OrderDTO)
+def update_order(
+    order_id: str,
+    body: UpdateOrderRequest,
+    db: DbDep,
+) -> OrderDTO:
+    """Update order metadata such as the ordered_by contact/shift field."""
+    try:
+        updated = repo.update_order_ordered_by(db, order_id, body.ordered_by)
+        db.commit()
+        return updated
+    except ERPNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except ERPError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
 
 
 # ---------------------------------------------------------------------------
@@ -461,8 +497,14 @@ async def _forward_bridge_events(
     """Forward Gemini Live bridge events to the voice WebSocket safely."""
     async for event in bridge.iter_events(continuous=True):
         if isinstance(event, BargeInEvent):
+            orch.handle_barge_in()
+            order = orch.active_order_id and repo.get_order(db, orch.active_order_id)
             await websocket.send_json(
-                {"type": "barge_in", "interrupted_at_ms": event.interrupted_at_ms}
+                {
+                    "type": "barge_in",
+                    "interrupted_at_ms": event.interrupted_at_ms,
+                    "order_updated": order.model_dump(mode="json") if order else None,
+                }
             )
         elif isinstance(event, ToolCallRequestEvent):
             tool_result = orch.dispatch_tool(event.name, event.args)
@@ -552,8 +594,16 @@ async def ws_voice(websocket: WebSocket, session_id: str) -> None:
                             if msg_type == "text_turn":
                                 await bridge.send_text_turn(str(data.get("text", "")))
                             elif msg_type == "barge_in":
-                                # Client signals barge-in; Gemini VAD handles it
-                                pass
+                                orch.handle_barge_in()
+                                order = orch.active_order_id and repo.get_order(db, orch.active_order_id)
+                                await websocket.send_json(
+                                    {
+                                        "type": "barge_in",
+                                        "order_updated": order.model_dump(mode="json") if order else None,
+                                    }
+                                )
+                            elif msg_type in ("audio_end", "turn_complete"):
+                                await bridge.signal_audio_end()
                 except WebSocketDisconnect:
                     pass
                 finally:
@@ -569,6 +619,3 @@ async def ws_voice(websocket: WebSocket, session_id: str) -> None:
             with contextlib.suppress(Exception):
                 await websocket.close()
 
-
-# Deferred import to satisfy mypy
-import contextlib

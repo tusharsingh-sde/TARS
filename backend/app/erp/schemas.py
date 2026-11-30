@@ -74,6 +74,7 @@ class OrderDTO(BaseModel):
     order_id: str
     outlet_id: str
     rep_id: str
+    ordered_by: str | None = None
     status: OrderStatus
     total_paise: Paise
     lines: list[OrderLineDTO]

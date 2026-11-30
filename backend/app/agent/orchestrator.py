@@ -340,6 +340,17 @@ class OrderOrchestrator:
         self.read_back_spoken = False
         return order
 
+    def handle_barge_in(self) -> None:
+        """Reset read_back_spoken and transition CONFIRMING order back to DRAFT on interruption."""
+        self.read_back_spoken = False
+        if self.active_order_id:
+            order = repo.get_order(self._db, self.active_order_id)
+            if order and order.status == OrderStatus.CONFIRMING:
+                self._reset_confirming_to_draft(order)
+                if self._auto_commit:
+                    self._db.commit()
+
+
     def _handle_add_or_update_line(self, args: dict[str, object]) -> dict[str, object]:
         payload = AddOrUpdateLineInput.model_validate(args)
         order = self._require_active_order()

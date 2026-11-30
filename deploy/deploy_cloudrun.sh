@@ -21,9 +21,9 @@ if ! gcloud secrets describe tars-gemini-api-key --project="$PROJECT_ID" >/dev/n
 fi
 
 # 2. Build backend container
-echo "[2/5] Building backend image..."
+echo "[2/5] Building backend image from repo root..."
 BACKEND_IMAGE="gcr.io/$PROJECT_ID/tars-backend:latest"
-gcloud builds submit --project="$PROJECT_ID" --tag "$BACKEND_IMAGE" ./backend
+gcloud builds submit --project="$PROJECT_ID" --tag "$BACKEND_IMAGE" --file=backend/Dockerfile .
 
 # 3. Deploy backend to Cloud Run
 echo "[3/5] Deploying tars-backend..."
@@ -37,7 +37,7 @@ gcloud run deploy tars-backend \
   --session-affinity \
   --cpu=2 \
   --memory=2Gi \
-  --set-env-vars="TARS_GEMINI_MODEL=gemini-3.8-live,TARS_DATABASE_URL=sqlite:///./tars.db,TARS_OUTLET_MATCH_THRESHOLD=0.85,TARS_SKU_MATCH_THRESHOLD=0.80,PORT=8000" \
+  --set-env-vars="TARS_GEMINI_MODEL=gemini-3.8-live,TARS_DATABASE_URL=sqlite:///./tars.db,TARS_OUTLET_MATCH_THRESHOLD=0.85,TARS_SKU_MATCH_THRESHOLD=0.80,TARS_ALLOWED_ORIGINS=*,PORT=8000" \
   --set-secrets="TARS_GEMINI_API_KEY=tars-gemini-api-key:latest"
 
 BACKEND_URL=$(gcloud run services describe tars-backend --project="$PROJECT_ID" --region="$REGION" --format='value(status.url)')
@@ -46,7 +46,7 @@ echo "Backend URL: $BACKEND_URL"
 # 4. Build frontend container
 echo "[4/5] Building frontend image with VITE_API_URL=$BACKEND_URL..."
 FRONTEND_IMAGE="gcr.io/$PROJECT_ID/tars-frontend:latest"
-gcloud builds submit --project="$PROJECT_ID" --tag "$FRONTEND_IMAGE" ./frontend
+gcloud builds submit ./frontend --project="$PROJECT_ID" --config=../deploy/cloudbuild-frontend.yaml --substitutions=_API_URL="$BACKEND_URL",_IMAGE="$FRONTEND_IMAGE"
 
 # 5. Deploy frontend to Cloud Run
 echo "[5/5] Deploying tars-frontend..."

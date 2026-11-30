@@ -389,3 +389,34 @@ def test_spoken_correction_resets_read_back_and_cancel_flows(seeded_db: Session)
 
     cancel_committed = orch.dispatch_tool("cancel_order", {"reason": "Too late"})
     assert cancel_committed["status"] == "BLOCKED"
+
+
+def test_barge_in_resets_confirming_order_to_draft(seeded_db: Session) -> None:
+    orch = OrderOrchestrator(
+        seeded_db,
+        session_id="sess-barge-1",
+        rep_id="rep-barge-1",
+        as_of=date(2026, 11, 1),
+    )
+    orch.dispatch_tool("resolve_outlet", {"query": "sharma kirana"})
+    orch.dispatch_tool(
+        "add_or_update_line",
+        {"utterance_or_product": "5 cartons surya glucose 100g"},
+    )
+    rb_res = orch.dispatch_tool("record_read_back", {"spoken_summary": "5 cartons glucose"})
+    assert rb_res["status"] == "OK"
+    assert rb_res["order_status"] == OrderStatus.CONFIRMING.value
+    assert orch.read_back_spoken is True
+
+    # User interrupts / barge-in happens
+    orch.handle_barge_in()
+    assert orch.read_back_spoken is False
+
+    order = repo.get_order(seeded_db, orch.active_order_id)  # type: ignore[arg-type]
+    assert order is not None
+    assert order.status == OrderStatus.DRAFT
+
+    # Commit should now be blocked because read-back was invalidated
+    commit_res = orch.dispatch_tool("commit_order", {"confirmation_phrase": "haan confirm"})
+    assert commit_res["status"] == "BLOCKED"
+
