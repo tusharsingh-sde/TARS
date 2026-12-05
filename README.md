@@ -34,6 +34,38 @@ No LLM hallucinations on pricing, stock, or credit limits: the voice model orche
 
 ---
 
+## Interface Showcase
+
+<div align="center">
+<table>
+  <tr>
+    <td align="center" valign="top" width="33%">
+      <img src="docs/screenshots/tars-1.webp" alt="Voice-First Capture (Idle)" width="260" />
+      <p>
+        <strong>Voice-First Capture (Idle)</strong><br />
+        Mobile PWA entry screen featuring the 3D reactive orb, outlet selector, and Hold-to-Talk mic with keyboard fallback for natural Hinglish, Tanglish, and Marathi ordering.
+      </p>
+    </td>
+    <td align="center" valign="top" width="33%">
+      <img src="docs/screenshots/tars-2.webp" alt="Live Hold-to-Talk Streaming" width="260" />
+      <p>
+        <strong>Live Hold-to-Talk Streaming</strong><br />
+        Real-time audio capture over WebSockets to Gemini Live with reactive orb feedback; releasing the mic triggers <code>audio_end</code> to lock the parsed items for review.
+      </p>
+    </td>
+    <td align="center" valign="top" width="33%">
+      <img src="docs/screenshots/tars-3.webp" alt="Editable Draft &amp; ERP Rules Gate" width="260" />
+      <p>
+        <strong>Editable Draft &amp; ERP Rules Gate</strong><br />
+        Structured order draft (<code>Tiwari Provision Store</code>) supporting inline SKU quantity edits, shift-owner attribution (<code>Order given by</code>), live totals, and one-tap <strong>Save &amp; Verify Rules</strong> validation.
+      </p>
+    </td>
+  </tr>
+</table>
+</div>
+
+---
+
 ## System Architecture
 
 ```mermaid
